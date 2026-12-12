@@ -173,7 +173,19 @@ const board = new Board({
 });
 
 /* ---------- Bulletin ---------- */
+const virgule = (n) => String(n).replace('.', ',');
+function texteBulletin(b) {
+  return [
+    `LE BOARD : ${$('#titreProjet').textContent}`,
+    `Verdict : ${b.verdict} (${virgule(b.noteGlobale)}/10)`, b.phrase, '',
+    ...AGENTS.map((a) => `${a.domaine} : ${virgule(b.agents[a.id].note)}/10. ${a.nom} : ${b.agents[a.id].avis}`), '',
+    'Forces', ...b.forces.map((f) => `- ${f}`), '',
+    'À travailler en priorité', ...b.failles.map((f, i) => `${i + 1}. ${f}`),
+  ].join('\n');
+}
+
 function afficherBulletin(b) {
+  etat.bulletin = b;
   const classe = { GO: 'go', 'À RETRAVAILLER': 'retravailler', 'NO GO': 'nogo' }[b.verdict] || '';
   const v = $('#bVerdict');
   v.className = `verdict ${classe}`;
@@ -248,6 +260,11 @@ $('#bQuitter').onclick = () => {
   $('#accueil').hidden = false;
 };
 $('#rejouer').onclick = () => { $('#bulletin').hidden = true; reinitialiser(); $('#accueil').hidden = false; };
+$('#copier').onclick = async () => {
+  const ok = await navigator.clipboard.writeText(texteBulletin(etat.bulletin)).then(() => true, () => false);
+  $('#copier').textContent = ok ? 'Copié' : 'Copie impossible';
+  setTimeout(() => { $('#copier').textContent = 'Copier le bulletin'; }, 1800);
+};
 $('#fermerBulletin').onclick = () => { $('#bulletin').hidden = true; };
 
 /* ---------- Accueil et démarrage ---------- */

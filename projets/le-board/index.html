@@ -11,17 +11,20 @@
 <!-- Accueil : avant de rejoindre -->
 <div class="modal" id="accueil">
   <div class="card">
-    <h2>Le Board</h2>
+    <h2>Avant votre dernier oral, vous avez répété devant qui ?</h2>
     <p>Cinq membres du board vont challenger ton projet : business, technique, juridique, marché et l'avocat du diable.</p>
     <div class="prejoin">
       <div class="pv" id="pv"><video id="pvcam" autoplay muted playsinline></video></div>
       <form class="f" id="formAccueil">
         <label>Nom du projet<input id="projet" value="" placeholder="Ex. : une appli de covoiturage étudiant" required autocomplete="off"></label>
+        <details>
+        <summary>Réglages avancés</summary>
         <label>Clé API Anthropic <small>(facultative : sans clé, mode démo)</small>
           <input id="cle" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
         <label>Clé ElevenLabs <small>(facultative : sans clé, voix du navigateur)</small>
           <input id="cleVoix" type="password" placeholder="Clé API ElevenLabs" autocomplete="off"></label>
         <p class="aide">Les clés restent dans ce navigateur (stockage local). Elles ne sont jamais écrites dans le code.</p>
+        </details>
         <button class="btn" id="go">Commencer mon pitch</button>
       </form>
     </div>
@@ -42,6 +45,7 @@
     <p class="aide" id="bSource"></p>
     <div class="row">
       <button class="btn" id="rejouer">Nouveau pitch</button>
+      <button class="btn sec" id="copier">Copier le bulletin</button>
       <button class="btn sec" id="fermerBulletin">Fermer</button>
     </div>
   </div>
@@ -88,6 +92,7 @@
   </aside>
 </main>
 
+<script src="config.local.js"></script><!-- clés locales, hors Git : absence normale -->
 <script src="board.js"></script>
 <script src="app.js"></script>
 </body>

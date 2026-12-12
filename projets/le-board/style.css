@@ -83,6 +83,8 @@ aside h3 button{background:none;border:0;color:var(--mut);cursor:pointer;font-si
 input,textarea{width:100%;background:#1f1f1f;border:1px solid #555;border-bottom:2px solid var(--acc);color:var(--txt);border-radius:4px;padding:8px;font:inherit;margin-top:4px}
 label{display:block;font-size:13px}
 label small{color:var(--mut)}
+details summary{cursor:pointer;font-size:13px;color:var(--mut)}
+details label,details .aide{margin-top:10px}
 .btn{background:var(--acc);color:#fff;border:0;border-radius:4px;padding:10px 18px;font-weight:600;cursor:pointer}
 .btn:hover{filter:brightness(1.1)} .btn.sec{background:#3d3d3d}
 .btn:disabled{opacity:.5;cursor:default;filter:none}

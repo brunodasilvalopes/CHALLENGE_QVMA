@@ -264,13 +264,31 @@ async function jouerAudio(audio, signal, onDebut) {
 /* ============ RECONNAISSANCE VOCALE ============ */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+// Chrome n'accepte qu'une reconnaissance à la fois : l'onglet qui écoute prend la main,
+// sinon deux onglets du Board se coupent le micro en boucle.
+const canal = window.BroadcastChannel ? new BroadcastChannel('leboard_micro') : null;
+let oreilleActive = null;
+canal?.addEventListener('message', () => {
+  if (!oreilleActive?.actif) return;
+  oreilleActive.couper();
+  oreilleActive.onPanne('Le Board est ouvert dans un autre onglet, qui a pris le micro.');
+});
+const DELAI_SILENCE = 8000;
+
 class Oreille {
   constructor(onTexte, onPanne) { Object.assign(this, { onTexte, onPanne, acquis: '', session: '', actif: false, rec: null }); }
   get texte() { return `${this.acquis} ${this.session}`.replace(/\s+/g, ' ').trim(); }
   demarrer() {
     if (!SR) { this.onPanne('Reconnaissance vocale non supportée : utilise Chrome.'); return; }
-    if (this.rec) { this.actif = true; return; }
     this.actif = true;
+    if (this.rec) return;
+    if (oreilleActive !== this) { oreilleActive = this; canal?.postMessage('ecoute'); }
+    clearTimeout(this.veille);
+    if (!this.texte) this.veille = setTimeout(() => {
+      if (!this.actif || this.texte) return;
+      this.onPanne("Je n'entends rien : vérifie le micro choisi dans Chrome.");
+      this.rec?.abort(); // relancé par onend
+    }, DELAI_SILENCE);
     const rec = this.rec = new SR();
     rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = true;
     rec.onresult = (e) => {
@@ -323,7 +341,7 @@ function bulletinDemo(pitch, historique) {
   const moyenne = classement.reduce((s, c) => s + c.note, 0) / AGENTS.length;
   const verdict = moyenne >= 7 ? 'GO' : moyenne >= 4.5 ? 'À RETRAVAILLER' : 'NO GO';
   // Une force n'est citée que si la note la justifie.
-  const forces = classement.filter((c) => c.note >= 6).map((c) => c.a.force);
+  const forces = classement.filter((c) => c.note >= 7).map((c) => c.a.force);
   forces.push('Le projet a été présenté à voix haute, jusqu\'au bout', 'Le board a eu de quoi débattre', 'Les points à travailler sont maintenant identifiés');
   return {
     verdict, agents, noteGlobale: Math.round(moyenne * 10) / 10,
@@ -360,14 +378,22 @@ Tout doit s'appuyer sur la transcription, sans rien inventer. Elle contient les 
 
 Réponds uniquement en JSON.`;
 
+/* ============ CLÉS ============ */
+const lireCle = (nom) => { try { return localStorage.getItem(nom) || ''; } catch { return ''; } };
+// Inutile de recopier une clé qui vient déjà de config.local.js.
+function ecrireCle(nom, cle, locale) {
+  if (cle && cle !== locale) localStorage.setItem(nom, cle); else localStorage.removeItem(nom);
+}
+
 /* ============ RÉUNION ============ */
 class Board {
   static AGENTS = AGENTS;
   static microSupporte = Boolean(SR);
-  static getCle() { try { return localStorage.getItem(CLE) || ''; } catch { return ''; } }
-  static setCle(cle) { cle = cle.trim(); if (cle) localStorage.setItem(CLE, cle); else localStorage.removeItem(CLE); }
-  static getCleVoix() { try { return localStorage.getItem(CLE_VOIX) || ''; } catch { return ''; } }
-  static setCleVoix(cle) { cle = cle.trim(); if (cle) localStorage.setItem(CLE_VOIX, cle); else localStorage.removeItem(CLE_VOIX); }
+  // Clé saisie dans l'app, sinon celle de config.local.js (fichier local, hors Git).
+  static getCle() { return lireCle(CLE) || window.LEBOARD_CLES?.claude || ''; }
+  static setCle(cle) { ecrireCle(CLE, cle.trim(), window.LEBOARD_CLES?.claude); }
+  static getCleVoix() { return lireCle(CLE_VOIX) || window.LEBOARD_CLES?.elevenlabs || ''; }
+  static setCleVoix(cle) { ecrireCle(CLE_VOIX, cle.trim(), window.LEBOARD_CLES?.elevenlabs); }
 
   constructor(evenements = {}) { this.ev = evenements; this.micro = true; }
   emettre(nom, ...args) { this.ev[nom]?.(...args); }
@@ -427,7 +453,9 @@ class Board {
     if (!attente) return;
     this.attente = null; // évite un double clic
     const entendu = await oreille.arreter();
-    attente(texte?.trim() || entendu);
+    const retenu = texte?.trim() || entendu;
+    if (this.oreille === oreille) this.emettre('onSousTitre', 'moi', retenu); // ce qui part vraiment au board
+    attente(retenu);
   }
 
   ecouter(type, signal) {
