@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Board — réunion</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Accueil : avant de rejoindre -->
+<div class="modal" id="accueil">
+  <div class="card">
+    <h2>Le Board</h2>
+    <p>Cinq membres du board vont challenger ton projet : business, technique, juridique, marché et l'avocat du diable.</p>
+    <div class="prejoin">
+      <div class="pv" id="pv"><video id="pvcam" autoplay muted playsinline></video></div>
+      <form class="f" id="formAccueil">
+        <label>Nom du projet<input id="projet" value="" placeholder="Ex. : une appli de covoiturage étudiant" required autocomplete="off"></label>
+        <label>Clé API Anthropic <small>(facultative : sans clé, mode démo)</small>
+          <input id="cle" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
+        <label>Clé ElevenLabs <small>(facultative : sans clé, voix du navigateur)</small>
+          <input id="cleVoix" type="password" placeholder="Clé API ElevenLabs" autocomplete="off"></label>
+        <p class="aide">Les clés restent dans ce navigateur (stockage local). Elles ne sont jamais écrites dans le code.</p>
+        <button class="btn" id="go">Commencer mon pitch</button>
+      </form>
+    </div>
+    <p class="aide">Utilise Chrome et autorise le micro. Tu pitches à l'oral, puis tu cliques sur « J'ai terminé ». Chaque membre te pose ensuite sa question.</p>
+  </div>
+</div>
+
+<!-- Bulletin de fin -->
+<div class="modal" id="bulletin" hidden>
+  <div class="card">
+    <div class="verdict" id="bVerdict"></div>
+    <p class="phrase" id="bPhrase"></p>
+    <div class="notes" id="bNotes"></div>
+    <div class="cols">
+      <div><h3>Forces</h3><ul id="bForces"></ul></div>
+      <div><h3>À travailler en priorité</h3><ol id="bFailles"></ol></div>
+    </div>
+    <p class="aide" id="bSource"></p>
+    <div class="row">
+      <button class="btn" id="rejouer">Nouveau pitch</button>
+      <button class="btn sec" id="fermerBulletin">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<header class="bar">
+  <div class="title"><b id="titreProjet">Le Board</b><span id="timer">00:00</span></div>
+  <span class="mode" id="mode" hidden></span>
+  <span class="mode" id="voix" hidden></span>
+  <button class="tb" id="bPeople" title="Participants" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 1.6 5.5 5"/></svg>Participants</button>
+  <button class="tb active" id="bChat" title="Conversation" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Conversation</button>
+  <div class="sep"></div>
+  <button class="tb active" id="bCam" title="Caméra"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>Caméra</button>
+  <button class="tb mic live" id="bMic" title="Couper / activer le micro"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micLbl">Micro</span></button>
+  <button class="leave" id="bQuitter"><svg viewBox="0 0 24 24"><path d="M3 14c5-5 13-5 18 0l-2.5 2.5-3.5-1.5v-3c-2-.6-4-.6-6 0v3L5.5 16.5z"/></svg>Quitter</button>
+</header>
+
+<main>
+  <div class="centre">
+    <section class="stage" id="stage">
+      <div class="tile" id="tile-moi">
+        <video id="cam" autoplay muted playsinline></video>
+        <span class="name">Toi <span class="role">· porteur du projet</span></span>
+        <span class="status" id="st-moi"></span>
+        <div class="sub" id="sub-moi"></div>
+      </div>
+    </section>
+
+    <!-- Bandeau d'action : c'est à toi -->
+    <div class="tour" id="tour" hidden>
+      <div class="consigne"><span class="pastille"></span><span id="consigne">À toi : pitche !</span></div>
+      <textarea id="txt" rows="2" placeholder="Tu peux aussi répondre au clavier"></textarea>
+      <button class="btn" id="fin">J'ai terminé</button>
+    </div>
+    <div class="attente" id="attente" hidden><span class="spin"></span>Le board délibère, bulletin en préparation…</div>
+  </div>
+
+  <aside id="side">
+    <h3><span id="sideTitle">Conversation</span><button id="sideClose" title="Fermer le panneau">✕</button></h3>
+    <div id="chat"></div>
+    <div id="people" hidden></div>
+  </aside>
+</main>
+
+<script src="board.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
