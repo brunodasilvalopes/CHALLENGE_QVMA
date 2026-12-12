@@ -1,3 +1,5 @@
 # Clés API locales : ne jamais commiter
 projets/le-board/config.local.js
+config.js
+.env
 .DS_Store
