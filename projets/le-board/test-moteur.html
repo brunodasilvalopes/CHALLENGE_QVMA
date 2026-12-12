@@ -1,15 +1,16 @@
 <!DOCTYPE html>
 <!-- Page technique sans design : teste board.js et sert d'exemple de branchement pour le front. -->
 <html lang="fr"><meta charset="utf-8"><title>Test moteur</title>
-<p><input id="cle" type="password" placeholder="Clé API (vide = mode démo)" size="40"> <button id="save">Enregistrer la clé</button></p>
+<p><input id="cle" type="password" placeholder="Clé API Claude (vide = mode démo)" size="34"> <input id="cleVoix" type="password" placeholder="Clé ElevenLabs (vide = voix du navigateur)" size="38"> <button id="save">Enregistrer les clés</button></p>
 <p><input id="projet" value="Le Board"> <button id="go">Commencer mon pitch</button> <button id="fin" disabled>J'ai terminé</button> <button id="quit">Quitter</button></p>
 <p><textarea id="txt" rows="3" cols="70" placeholder="Réponse au clavier (facultatif)"></textarea></p>
-<p id="mode"></p><p id="actif"></p><h2 id="st"></h2><pre id="out" style="white-space:pre-wrap"></pre>
+<p id="mode"></p><p id="voix"></p><p id="actif"></p><h2 id="st"></h2><pre id="out" style="white-space:pre-wrap"></pre>
 <script src="board.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const board = new Board({
   onMode: (m, r) => { $('mode').textContent = `Mode : ${m} ${r}`; },
+  onVoix: (m, r) => { $('voix').textContent = `Voix : ${m} ${r}`; },
   onActif: (id, m) => { $('actif').textContent = id ? `${id} ${m}` : 'bulletin en préparation'; },
   onSousTitre: (qui, t) => { $('st').textContent = `${qui} : ${t}`; },
   onEcoute: (type) => { $('fin').disabled = !type; if (type) $('st').textContent = type === 'pitch' ? 'À toi : pitche !' : $('st').textContent; },
@@ -17,7 +18,8 @@ const board = new Board({
   onBulletin: (b) => { $('out').textContent = JSON.stringify(b, null, 2); },
 });
 $('cle').value = Board.getCle();
-$('save').onclick = () => Board.setCle($('cle').value);
+$('cleVoix').value = Board.getCleVoix();
+$('save').onclick = () => { Board.setCle($('cle').value); Board.setCleVoix($('cleVoix').value); };
 $('go').onclick = () => { $('out').textContent = ''; board.demarrer($('projet').value); };
 $('fin').onclick = () => { board.terminer($('txt').value); $('txt').value = ''; };
 $('quit').onclick = () => { board.quitter(); $('fin').disabled = true; $('actif').textContent = 'quitté'; };

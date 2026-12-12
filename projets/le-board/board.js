@@ -6,16 +6,34 @@
  *     onEcoute(type) {},                // 'pitch' | 'reponse' : c'est à l'utilisateur. null : fin d'écoute
  *     onMicroIndisponible(raison) {},   // afficher la zone de texte
  *     onMode(mode, raison) {},          // 'ia' | 'demo'
+ *     onVoix(mode, raison) {},          // 'elevenlabs' | 'navigateur'
  *     onBulletin(bulletin) {},          // { verdict, phrase, noteGlobale, agents:{id:{note,avis}}, forces, failles, source }
  *   });
  *   board.demarrer('Nom du projet');    // au clic « Commencer mon pitch »
  *   board.terminer();                   // au clic « J'ai terminé » (ou board.terminer(texte) en fallback texte)
  *   board.setMicro(true | false); board.quitter();
- *   Board.setCle('sk-ant-...'); Board.getCle(); Board.AGENTS; Board.microSupporte
+ *   Board.setCle('sk-ant-...'); Board.getCle(); Board.AGENTS;
+ *   Board.setCleVoix('cle ElevenLabs'); Board.getCleVoix();   // facultatif : sans clé, voix du navigateur
+ *   Board.microSupporte
  */
 (() => {
 'use strict';
 
+/* ============ CONFIG VOIX ELEVENLABS (à modifier ici) ============
+ * Voix par défaut validées en français. ElevenLabs les retire le 31/12/2026 :
+ * après cette date, remplacer les identifiants (elevenlabs.io > Voices). */
+const ELEVENLABS = {
+  modele: 'eleven_flash_v2_5',
+  voix: {
+    marc:   { id: 'cjVigY5qzO86Huf0OWal', stability: 0.6,  speed: 1.05 }, // Eric, homme
+    ines:   { id: 'EXAVITQu4vr4xnSDxMaL', stability: 0.5,  speed: 1.05 }, // Sarah, femme
+    claire: { id: 'Xb7hH8MSUJpSbSDYk0k2', stability: 0.65, speed: 1 },    // Alice, femme
+    yanis:  { id: 'bIHbv24MWmeRgasZH58o', stability: 0.35, speed: 1.1 },  // Will, homme
+    victor: { id: 'N2lVS1w4EtoT3dr4eOWO', stability: 0.4,  speed: 0.97 }, // Callum, homme
+  },
+};
+
+const CLE_VOIX = 'leboard_cle_elevenlabs';
 const CLE = 'leboard_cle';
 const MODELE_QUESTION = 'claude-haiku-5-5';
 const MODELE_BULLETIN = 'claude-opus-5-5';
@@ -172,7 +190,7 @@ function choisirVoix() {
 if (synth) { choisirVoix(); synth.addEventListener?.('voiceschanged', choisirVoix); }
 
 let enonce = null; // référence gardée : sinon Chrome peut la libérer et « end » n'arrive jamais
-function parler(agent, texte, signal) {
+function parlerNavigateur(agent, texte, signal) {
   return new Promise((fini) => {
     const mots = texte.split(/\s+/).length;
     const lecture = Math.max(1800, mots * 330);
@@ -192,6 +210,55 @@ function parler(agent, texte, signal) {
     enonce.onerror = () => { clearTimeout(garde); garde = setTimeout(clore, lecture); };
     synth.speak(enonce);
   });
+}
+
+/* ============ VOIX ELEVENLABS ============ */
+// Renvoie l'audio complet, ou lève une ErreurApi (definitive = inutile de réessayer).
+async function genererAudio(agent, texte, signal) {
+  const { id, stability, speed } = ELEVENLABS.voix[agent.id];
+  try {
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_64`, {
+      method: 'POST',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+      headers: { 'xi-api-key': Board.getCleVoix(), 'content-type': 'application/json' },
+      body: JSON.stringify({ text: texte, model_id: ELEVENLABS.modele, language_code: 'fr', voice_settings: { stability, similarity_boost: 0.75, speed } }),
+    });
+    if (!res.ok) {
+      const detail = (await res.json().catch(() => null))?.detail;
+      // Clé invalide, quota, voix interdite : définitif. 429 (trop de requêtes) et 5xx : passager.
+      throw new ErreurApi(`ElevenLabs ${res.status} : ${detail?.message || 'erreur'}`, res.status < 429);
+    }
+    const audio = await res.blob();
+    if (!audio.size) throw new ErreurApi('ElevenLabs : audio vide');
+    return audio;
+  } catch (e) {
+    if (e instanceof ErreurApi) throw e;
+    throw new ErreurApi(e.name === 'TimeoutError' ? 'ElevenLabs met trop de temps à répondre' : 'Connexion à ElevenLabs impossible');
+  }
+}
+
+// Joue l'audio. Renvoie false si la lecture n'a pas pu démarrer.
+async function jouerAudio(audio, signal, onDebut) {
+  const url = URL.createObjectURL(audio);
+  const lecteur = new Audio(url);
+  let garde, clore;
+  try {
+    const fin = new Promise((ok) => { clore = ok; });
+    lecteur.onended = lecteur.onerror = clore;
+    signal.addEventListener('abort', clore);
+    garde = setTimeout(clore, 45000);
+    const demarre = await Promise.race([lecteur.play().then(() => true, () => false), new Promise((ok) => setTimeout(ok, 2500, false))]);
+    if (signal.aborted) return true;
+    if (!demarre) return false;
+    onDebut();
+    await fin;
+    return true;
+  } finally {
+    clearTimeout(garde);
+    signal.removeEventListener('abort', clore);
+    lecteur.pause();
+    URL.revokeObjectURL(url);
+  }
 }
 
 /* ============ RECONNAISSANCE VOCALE ============ */
@@ -299,6 +366,8 @@ class Board {
   static microSupporte = Boolean(SR);
   static getCle() { try { return localStorage.getItem(CLE) || ''; } catch { return ''; } }
   static setCle(cle) { cle = cle.trim(); if (cle) localStorage.setItem(CLE, cle); else localStorage.removeItem(CLE); }
+  static getCleVoix() { try { return localStorage.getItem(CLE_VOIX) || ''; } catch { return ''; } }
+  static setCleVoix(cle) { cle = cle.trim(); if (cle) localStorage.setItem(CLE_VOIX, cle); else localStorage.removeItem(CLE_VOIX); }
 
   constructor(evenements = {}) { this.ev = evenements; this.micro = true; }
   emettre(nom, ...args) { this.ev[nom]?.(...args); }
@@ -306,28 +375,29 @@ class Board {
   async demarrer(projet) {
     this.quitter();
     const ctrl = this.ctrl = new AbortController();
-    Object.assign(this, { projet, pitch: '', historique: [], echecs: 0, demo: !Board.getCle() });
+    Object.assign(this, { projet, pitch: '', historique: [], echecs: 0, demo: !Board.getCle(), elevenlabs: Boolean(Board.getCleVoix()), echecsVoix: 0 });
     this.emettre('onMode', this.demo ? 'demo' : 'ia', this.demo ? 'Pas de clé API' : '');
+    this.emettre('onVoix', this.elevenlabs ? 'elevenlabs' : 'navigateur', this.elevenlabs ? '' : 'Pas de clé ElevenLabs');
     try {
       this.pitch = await this.ecouter('pitch', ctrl.signal);
       let prochaine = this.question(AGENTS[0], ctrl.signal);
       for (let i = 0; i < AGENTS.length; i++) {
         const a = AGENTS[i];
         this.emettre('onActif', a.id, 'reflechit');
-        await this.dire(a, (await prochaine).message, ctrl.signal);
+        await this.dire(a, await prochaine, ctrl.signal);
         await this.repondre(a, ctrl.signal);
         this.emettre('onActif', a.id, 'reflechit');
         const suite = await this.reaction(a, ctrl.signal);
         if (ctrl.signal.aborted) return;
         if (suite.relance) {
-          await this.dire(a, suite.message, ctrl.signal);
+          await this.dire(a, suite, ctrl.signal);
           await this.repondre(a, ctrl.signal);
           prochaine = this.suivant(i, ctrl.signal);
         } else {
           // La suite se prépare pendant que l'agent conclut : pas de blanc entre deux tours.
           this.historique.push({ qui: a.id, texte: suite.message });
           prochaine = this.suivant(i, ctrl.signal);
-          await this.dire(a, suite.message, ctrl.signal, false);
+          await this.dire(a, suite, ctrl.signal, false);
         }
       }
       this.emettre('onActif', null, null);
@@ -383,13 +453,41 @@ class Board {
     this.historique.push({ qui: 'moi', pour: a.id, texte });
   }
 
-  async dire(a, texte, signal, noter = true) {
+  // La vignette reste sur « réfléchit » jusqu'au son ; le sous-titre part avec l'audio.
+  async dire(a, { message, audio }, signal, noter = true) {
     if (signal.aborted) throw signal.reason;
-    if (noter) this.historique.push({ qui: a.id, texte });
-    this.emettre('onActif', a.id, 'parle');
-    this.emettre('onSousTitre', a.id, texte);
-    await parler(a, texte, signal);
+    if (noter) this.historique.push({ qui: a.id, texte: message });
+    const onDebut = () => {
+      this.emettre('onActif', a.id, 'parle');
+      this.emettre('onSousTitre', a.id, message);
+    };
+    const son = await audio;
     if (signal.aborted) throw signal.reason;
+    const joue = son && await jouerAudio(son, signal, onDebut);
+    if (signal.aborted) throw signal.reason;
+    if (!joue) {
+      if (son) this.panneVoix(new ErreurApi('Lecture audio impossible'));
+      onDebut();
+      await parlerNavigateur(a, message, signal);
+    }
+    if (signal.aborted) throw signal.reason;
+  }
+
+  // Lance la génération dès que le texte est complet. Ne rejette jamais : null = voix du navigateur.
+  avecVoix(a, replique, signal) {
+    const audio = this.elevenlabs
+      ? genererAudio(a, replique.message, signal).then((son) => { this.echecsVoix = 0; return son; }, (e) => { if (!signal.aborted) this.panneVoix(e); return null; })
+      : null;
+    return { ...replique, audio };
+  }
+
+  panneVoix(e) {
+    console.warn('[Le Board]', e.message);
+    this.echecsVoix++;
+    if (this.elevenlabs && (e.definitive || this.echecsVoix >= 2)) {
+      this.elevenlabs = false;
+      this.emettre('onVoix', 'navigateur', e.message);
+    }
   }
 
   suivant(i, signal) { return i + 1 < AGENTS.length ? this.question(AGENTS[i + 1], signal) : this.bulletin(signal); }
@@ -428,17 +526,19 @@ class Board {
     return { message: r.message.trim(), relance: r.relance === true };
   }
 
-  question(a, signal) {
-    return this.avecFilet(
+  async question(a, signal) {
+    const replique = await this.avecFilet(
       () => this.tour(a, "C'est ton tour. Pose ta première question. Mets relance à false.", signal),
       () => ({ message: a.questions[Math.floor(Math.random() * a.questions.length)], relance: false }), signal);
+    return this.avecVoix(a, replique, signal);
   }
 
-  reaction(a, signal) {
+  async reaction(a, signal) {
     const reponse = this.historique.at(-1).texte;
-    return this.avecFilet(
+    const replique = await this.avecFilet(
       () => this.tour(a, "La personne vient de répondre à ta question. Si sa réponse est faible, vague ou évasive, relance avec une question plus précise et mets relance à true. Sinon, fais un court commentaire d'une phrase, sans question, pour passer la main, et mets relance à false.", signal),
       () => (estFaible(reponse) ? { message: a.relance, relance: true } : { message: a.ok, relance: false }), signal);
+    return this.avecVoix(a, replique, signal);
   }
 
   bulletin(signal) {
